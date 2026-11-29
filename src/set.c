@@ -23,13 +23,17 @@ static int __assign_node(SimpleSet *set, const char *key, key_size_tt len, uint6
 static void __free_index(SimpleSet *set, uint64_t index);
 static int __set_contains(const SimpleSet *set, const char *key, key_size_tt len, uint64_t hash);
 static int __set_add(SimpleSet *set, const char *key, key_size_tt len, uint64_t hash);
-static void __relayout_nodes(SimpleSet *set, uint64_t start, short end_on_null);
+static int __grow(SimpleSet *set);
+static void __relayout_after_remove(SimpleSet *set, uint64_t index);
+static uint64_t __hash_in(const SimpleSet *set, const SimpleSet *from, const simple_set_node *node);
 
 /*******************************************************************************
 ***        FUNCTIONS DEFINITIONS
 *******************************************************************************/
 
 int set_init_alt(SimpleSet *set, uint64_t num_els, set_hash_function hash) {
+    if (num_els == 0)
+        num_els = 1;  /* 0 slots would divide by zero on the first operation */
     set->nodes = (simple_set_node**) malloc(num_els * sizeof(simple_set_node*));
     if (set->nodes == NULL) {
         return SET_MALLOC_ERROR;
@@ -88,11 +92,10 @@ int set_remove(SimpleSet *set, const char *key, key_size_tt len) {
     if (pos != SET_TRUE) {
         return pos;
     }
-    // remove this node
+    // remove this node, then re-place the rest of its probe run
     __free_index(set, index);
-    // re-layout nodes
-    __relayout_nodes(set, index, 0);
     --set->used_nodes;
+    __relayout_after_remove(set, index);
     return SET_TRUE;
 }
 
@@ -105,18 +108,27 @@ uint64_t set_length(const SimpleSet *set) {
 }
 
 char** set_to_array(const SimpleSet *set, uint64_t *size) {
-    *size = set->used_nodes;
+    *size = 0;
     char** results = (char**)calloc(set->used_nodes + 1, sizeof(char*));
+    if (results == NULL)
+        return NULL;
     uint64_t i, j = 0;
     size_t len;
     for (i = 0; i < set->number_nodes; ++i) {
         if (set->nodes[i] != NULL) {
             len = set->nodes[i]->_len;
             results[j] = (char*)calloc(len + 1, sizeof(char));  /* +1: NUL-terminate */
+            if (results[j] == NULL) {  /* out of memory: free what was copied */
+                while (j > 0)
+                    free(results[--j]);
+                free(results);
+                return NULL;
+            }
             memcpy(results[j], set->nodes[i]->_key, len);
             ++j;
         }
     }
+    *size = j;
     return results;
 }
 
@@ -128,12 +140,14 @@ int set_union(SimpleSet *res, const SimpleSet *s1, const SimpleSet *s2) {
     uint64_t i;
     for (i = 0; i < s1->number_nodes; ++i) {
         if (s1->nodes[i] != NULL) {
-            __set_add(res, s1->nodes[i]->_key, s1->nodes[i]->_len, s1->nodes[i]->_hash);
+            if (__set_add(res, s1->nodes[i]->_key, s1->nodes[i]->_len, __hash_in(res, s1, s1->nodes[i])) == SET_MALLOC_ERROR)
+                return SET_MALLOC_ERROR;
         }
     }
     for (i = 0; i < s2->number_nodes; ++i) {
         if (s2->nodes[i] != NULL) {
-            __set_add(res, s2->nodes[i]->_key, s2->nodes[i]->_len, s2->nodes[i]->_hash);
+            if (__set_add(res, s2->nodes[i]->_key, s2->nodes[i]->_len, __hash_in(res, s2, s2->nodes[i])) == SET_MALLOC_ERROR)
+                return SET_MALLOC_ERROR;
         }
     }
     return SET_TRUE;
@@ -147,8 +161,9 @@ int set_intersection(SimpleSet *res, const SimpleSet *s1, const SimpleSet *s2) {
     uint64_t i;
     for (i = 0; i < s1->number_nodes; ++i) {
         if (s1->nodes[i] != NULL) {
-            if (__set_contains(s2, s1->nodes[i]->_key, s1->nodes[i]->_len, s1->nodes[i]->_hash) == SET_TRUE) {
-                __set_add(res, s1->nodes[i]->_key, s1->nodes[i]->_len, s1->nodes[i]->_hash);
+            if (__set_contains(s2, s1->nodes[i]->_key, s1->nodes[i]->_len, __hash_in(s2, s1, s1->nodes[i])) == SET_TRUE) {
+                if (__set_add(res, s1->nodes[i]->_key, s1->nodes[i]->_len, __hash_in(res, s1, s1->nodes[i])) == SET_MALLOC_ERROR)
+                    return SET_MALLOC_ERROR;
             }
         }
     }
@@ -164,8 +179,9 @@ int set_difference(SimpleSet *res, const SimpleSet *s1, const SimpleSet *s2) {
     uint64_t i;
     for (i = 0; i < s1->number_nodes; ++i) {
         if (s1->nodes[i] != NULL) {
-            if (__set_contains(s2, s1->nodes[i]->_key, s1->nodes[i]->_len, s1->nodes[i]->_hash) != SET_TRUE) {
-                __set_add(res, s1->nodes[i]->_key, s1->nodes[i]->_len, s1->nodes[i]->_hash);
+            if (__set_contains(s2, s1->nodes[i]->_key, s1->nodes[i]->_len, __hash_in(s2, s1, s1->nodes[i])) != SET_TRUE) {
+                if (__set_add(res, s1->nodes[i]->_key, s1->nodes[i]->_len, __hash_in(res, s1, s1->nodes[i])) == SET_MALLOC_ERROR)
+                    return SET_MALLOC_ERROR;
             }
         }
     }
@@ -180,16 +196,18 @@ int set_symmetric_difference(SimpleSet *res, const SimpleSet *s1, const SimpleSe
     // loop over set 1 and add elements that are unique to set 1
     for (i = 0; i < s1->number_nodes; ++i) {
         if (s1->nodes[i] != NULL) {
-            if (__set_contains(s2, s1->nodes[i]->_key, s1->nodes[i]->_len, s1->nodes[i]->_hash) != SET_TRUE) {
-                __set_add(res, s1->nodes[i]->_key, s1->nodes[i]->_len, s1->nodes[i]->_hash);
+            if (__set_contains(s2, s1->nodes[i]->_key, s1->nodes[i]->_len, __hash_in(s2, s1, s1->nodes[i])) != SET_TRUE) {
+                if (__set_add(res, s1->nodes[i]->_key, s1->nodes[i]->_len, __hash_in(res, s1, s1->nodes[i])) == SET_MALLOC_ERROR)
+                    return SET_MALLOC_ERROR;
             }
         }
     }
     // loop over set 2 and add elements that are unique to set 2
     for (i = 0; i < s2->number_nodes; ++i) {
         if (s2->nodes[i] != NULL) {
-            if (__set_contains(s1, s2->nodes[i]->_key, s2->nodes[i]->_len, s2->nodes[i]->_hash) != SET_TRUE) {
-                __set_add(res, s2->nodes[i]->_key, s2->nodes[i]->_len, s2->nodes[i]->_hash);
+            if (__set_contains(s1, s2->nodes[i]->_key, s2->nodes[i]->_len, __hash_in(s1, s2, s2->nodes[i])) != SET_TRUE) {
+                if (__set_add(res, s2->nodes[i]->_key, s2->nodes[i]->_len, __hash_in(res, s2, s2->nodes[i])) == SET_MALLOC_ERROR)
+                    return SET_MALLOC_ERROR;
             }
         }
     }
@@ -200,7 +218,7 @@ int set_is_subset(const SimpleSet *test, const SimpleSet *against) {
     uint64_t i;
     for (i = 0; i < test->number_nodes; ++i) {
         if (test->nodes[i] != NULL) {
-            if (__set_contains(against, test->nodes[i]->_key, test->nodes[i]->_len, test->nodes[i]->_hash) == SET_FALSE) {
+            if (__set_contains(against, test->nodes[i]->_key, test->nodes[i]->_len, __hash_in(against, test, test->nodes[i])) != SET_TRUE) {
                 return SET_FALSE;
             }
         }
@@ -259,24 +277,14 @@ static int __set_add(SimpleSet *set, const char *key, key_size_tt len, uint64_t 
 
     // Expand nodes if we are close to our desired fullness
     if ((float)set->used_nodes / set->number_nodes > MAX_FULLNESS_RATIO) {
-        uint64_t num_els = set->number_nodes * 2; // we want to double each time
-        simple_set_node** tmp = (simple_set_node**)realloc(set->nodes, num_els * sizeof(simple_set_node*));
-        if (tmp == NULL || set->nodes == NULL) // malloc failure
+        if (__grow(set) != SET_TRUE)
             return SET_MALLOC_ERROR;
-
-        set->nodes = tmp;
-        uint64_t i, orig_num_els = set->number_nodes;
-        for (i = orig_num_els; i < num_els; ++i)
-            set->nodes[i] = NULL;
-
-        set->number_nodes = num_els;
-        // re-layout all nodes
-        __relayout_nodes(set, 0, 1);
     }
     // add element in
     int res = __get_index(set, key, len, hash, &index);
     if (res == SET_FALSE) { // this is the first open slot
-        __assign_node(set, key, len, hash, index);
+        if (__assign_node(set, key, len, hash, index) != SET_TRUE)
+            return SET_MALLOC_ERROR;
         ++set->used_nodes;
         return SET_TRUE;
     }
@@ -304,11 +312,18 @@ static int __get_index(const SimpleSet *set, const char *key, key_size_tt len, u
 }
 
 static int __assign_node(SimpleSet *set, const char *key, key_size_tt len, uint64_t hash, uint64_t index) {
-    set->nodes[index] = (simple_set_node*)malloc(sizeof(simple_set_node));
-    set->nodes[index]->_key = (char*)calloc(len + 1, sizeof(char));
-    set->nodes[index]->_len = len;
-    memcpy(set->nodes[index]->_key, key, len);
-    set->nodes[index]->_hash = hash;
+    simple_set_node* node = (simple_set_node*)malloc(sizeof(simple_set_node));
+    if (node == NULL)
+        return SET_MALLOC_ERROR;
+    node->_key = (char*)calloc(len + 1, sizeof(char));
+    if (node->_key == NULL) {
+        free(node);
+        return SET_MALLOC_ERROR;
+    }
+    memcpy(node->_key, key, len);
+    node->_len = len;
+    node->_hash = hash;
+    set->nodes[index] = node;
     return SET_TRUE;
 }
 
@@ -318,17 +333,48 @@ static void __free_index(SimpleSet *set, uint64_t index) {
     set->nodes[index] = NULL;
 }
 
-static void __relayout_nodes(SimpleSet *set, uint64_t start, short end_on_null) {
-    uint64_t index = 0, i;
-    for (i = start; i < set->number_nodes; ++i) {
-        if(set->nodes[i] != NULL) {
-            __get_index(set, set->nodes[i]->_key, set->nodes[i]->_len, set->nodes[i]->_hash, &index);
-            if (i != index) { // we are moving this node
-                __assign_node(set, set->nodes[i]->_key, set->nodes[i]->_len, set->nodes[i]->_hash, index);
-                __free_index(set, i);
-            }
-        } else if (end_on_null == 0 && i != start) {
-            break;
-        }
+/*  Double the table: build the new array and move each node's pointer into
+    its slot there. On allocation failure the set is left unchanged. */
+static int __grow(SimpleSet *set) {
+    uint64_t num_els = set->number_nodes * 2;  // we want to double each time
+    simple_set_node** nodes = (simple_set_node**)calloc(num_els, sizeof(simple_set_node*));
+    if (nodes == NULL)
+        return SET_MALLOC_ERROR;
+    uint64_t i;
+    for (i = 0; i < set->number_nodes; ++i) {
+        simple_set_node* node = set->nodes[i];
+        if (node == NULL)
+            continue;
+        uint64_t idx = node->_hash % num_els;
+        while (nodes[idx] != NULL)  // keys are unique, so just find the first open slot
+            idx = (idx + 1 == num_els) ? 0 : idx + 1;
+        nodes[idx] = node;
     }
+    free(set->nodes);
+    set->nodes = nodes;
+    set->number_nodes = num_els;
+    return SET_TRUE;
+}
+
+/*  After the node at `index` was removed, re-place each following node in the
+    same probe run (up to the next empty slot, wrapping around the end of the
+    table) so lookups that probed past `index` still find them. */
+static void __relayout_after_remove(SimpleSet *set, uint64_t index) {
+    uint64_t i = (index + 1 == set->number_nodes) ? 0 : index + 1;
+    while (set->nodes[i] != NULL) {
+        simple_set_node* node = set->nodes[i];
+        set->nodes[i] = NULL;
+        uint64_t idx;
+        __get_index(set, node->_key, node->_len, node->_hash, &idx);  // first open slot for it
+        set->nodes[idx] = node;
+        i = (i + 1 == set->number_nodes) ? 0 : i + 1;
+    }
+}
+
+/*  The hash of `node` (from set `from`) as used by `set`: the stored hash if
+    both sets use the same hash function, otherwise rehash with `set`'s. */
+static uint64_t __hash_in(const SimpleSet *set, const SimpleSet *from, const simple_set_node *node) {
+    if (set->hash_function == from->hash_function)
+        return node->_hash;
+    return set->hash_function(node->_key, node->_len);
 }

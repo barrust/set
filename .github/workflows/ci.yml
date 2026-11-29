@@ -19,6 +19,8 @@ jobs:
         make test CC=${{ matrix.compiler }}
     - name: Run Unittests
       run: make runtests
+    - name: Check header is self-contained
+      run: make check-headers CC=${{ matrix.compiler }}
 
   sanitizers:
     runs-on: ubuntu-latest
@@ -34,6 +36,23 @@ jobs:
         make sanitize CC=${{ matrix.compiler }}
     - name: Run Unittests
       run: make runtests
+    - name: Allocation-failure tests
+      run: make test-alloc CC=${{ matrix.compiler }}
+
+  # Coverage of the out-of-memory paths exercised by `make test-alloc`,
+  # uploaded as a separate report (flag) that Codecov merges in.
+  coverage-alloc:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - name: Allocation-failure tests with coverage
+      env:
+        CCFLAGS: -coverage
+      run: make test-alloc CC=gcc
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v7
+      with:
+        flags: alloc-failures
 
   coverage:
       runs-on: ${{ matrix.os }}

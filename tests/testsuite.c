@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "minunit.h"
 #include "../src/set.h"
@@ -8,6 +9,29 @@
 
 /* private function(s) */
 static int key_in_array(char** arr, int len, const char* key);
+
+/* every key hashes to 7: on an 8-slot table, collisions wrap around the end */
+static uint64_t hash_seven(const char *key, key_size_tt len) {
+    (void)key;
+    (void)len;
+    return 7;
+}
+
+/*  a deliberately poor hash: only 5 values, all just below 2^64, so for any
+    power-of-two table size they land in the last slots and the long probe
+    runs wrap around the end of the table */
+static uint64_t hash_poor(const char *key, key_size_tt len) {
+    return UINT64_MAX - (len ? (unsigned char)key[len - 1] % 5 : 0);
+}
+
+/* a different (but good) hash function than the default */
+static uint64_t hash_other(const char *key, key_size_tt len) {
+    uint64_t h = 5381;
+    key_size_tt i;
+    for (i = 0; i < len; ++i)
+        h = h * 33 + (unsigned char)key[i];
+    return h;
+}
 
 // the basic set to use!
 SimpleSet s;
@@ -102,7 +126,7 @@ MU_TEST(test_set_contains_string) {
 MU_TEST(test_grow_set) {
     for (int i = 0; i < 3000; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         set_add(&s, key, strlen(key));
     }
     mu_assert_int_eq(3000, set_length(&s));
@@ -116,7 +140,7 @@ MU_TEST(test_grow_set) {
 MU_TEST(test_set_to_array) {
     for (int i = 0; i < 3000; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         set_add(&s, key, strlen(key));
     }
 
@@ -128,7 +152,7 @@ MU_TEST(test_set_to_array) {
     int v = 0;
     for (int i = 0; i < 3000; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         v += key_in_array(a, 3000, key);
     }
     mu_assert_int_eq(0, v);
@@ -171,7 +195,7 @@ MU_TEST(test_set_cmp) {
     // set them up with things!
     for (int i = 0; i < 3000; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         set_add(&a, key, strlen(key));
         set_add(&b, key, strlen(key));
     }
@@ -205,7 +229,7 @@ MU_TEST(test_set_subsets_and_supersets) {
 
     for (int i = 0; i < 150; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         set_add(&a, key, strlen(key));
         set_add(&b, key, strlen(key));
     }
@@ -248,8 +272,8 @@ MU_TEST(test_set_union) {
     for (int i = 0; i < 150; ++i) {
         char key_a[5] = {0};
         char key_b[5] = {0};
-        sprintf(key_a, "%d", i);
-        sprintf(key_b, "%d", i + 75);
+        snprintf(key_a, sizeof(key_a), "%d", i);
+        snprintf(key_b, sizeof(key_b), "%d", i + 75);
         set_add(&a, key_a, strlen(key_a));
         set_add(&b, key_b, strlen(key_b));
     }
@@ -260,7 +284,7 @@ MU_TEST(test_set_union) {
     int v = 0;
     for (int i = 0; i < 225; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         v += (set_contains(&s, key, strlen(key)) == SET_TRUE ? 0 : 1);
     }
     mu_assert_int_eq(0, v);
@@ -282,8 +306,8 @@ MU_TEST(test_set_intersection) {
     for (int i = 0; i < 150; ++i) {
         char key_a[5] = {0};
         char key_b[5] = {0};
-        sprintf(key_a, "%d", i);
-        sprintf(key_b, "%d", i + 75);
+        snprintf(key_a, sizeof(key_a), "%d", i);
+        snprintf(key_b, sizeof(key_b), "%d", i + 75);
         set_add(&a, key_a, strlen(key_a));
         set_add(&b, key_b, strlen(key_b));
     }
@@ -294,7 +318,7 @@ MU_TEST(test_set_intersection) {
     int v = 0;
     for (int i = 0; i < 75; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i + 75);
+        snprintf(key, sizeof(key), "%d", i + 75);
         v += (set_contains(&s, key, strlen(key)) == SET_TRUE ? 0 : 1);
     }
     mu_assert_int_eq(0, v);
@@ -316,8 +340,8 @@ MU_TEST(test_set_intersection_no_overlap) {
     for (int i = 0; i < 150; ++i) {
         char key_a[5] = {0};
         char key_b[5] = {0};
-        sprintf(key_a, "%d", i);
-        sprintf(key_b, "%d", i + 175);
+        snprintf(key_a, sizeof(key_a), "%d", i);
+        snprintf(key_b, sizeof(key_b), "%d", i + 175);
         set_add(&a, key_a, strlen(key_a));
         set_add(&b, key_b, strlen(key_b));
     }
@@ -337,8 +361,8 @@ MU_TEST(test_set_difference) {
     for (int i = 0; i < 150; ++i) {
         char key_a[5] = {0};
         char key_b[5] = {0};
-        sprintf(key_a, "%d", i);
-        sprintf(key_b, "%d", i + 75);
+        snprintf(key_a, sizeof(key_a), "%d", i);
+        snprintf(key_b, sizeof(key_b), "%d", i + 75);
         set_add(&a, key_a, strlen(key_a));
         set_add(&b, key_b, strlen(key_b));
     }
@@ -349,7 +373,7 @@ MU_TEST(test_set_difference) {
     int v = 0;
     for (int i = 0; i < 75; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         v += (set_contains(&s, key, strlen(key)) == SET_TRUE ? 0 : 1);
     }
     mu_assert_int_eq(0, v);
@@ -370,7 +394,7 @@ MU_TEST(test_set_difference_full_overlap) {
 
     for (int i = 0; i < 150; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         set_add(&a, key, strlen(key));
         set_add(&b, key, strlen(key));
     }
@@ -390,8 +414,8 @@ MU_TEST(test_set_symmetric_difference) {
     for (int i = 0; i < 150; ++i) {
         char key_a[5] = {0};
         char key_b[5] = {0};
-        sprintf(key_a, "%d", i);
-        sprintf(key_b, "%d", i + 75);
+        snprintf(key_a, sizeof(key_a), "%d", i);
+        snprintf(key_b, sizeof(key_b), "%d", i + 75);
         set_add(&a, key_a, strlen(key_a));
         set_add(&b, key_b, strlen(key_b));
     }
@@ -403,8 +427,8 @@ MU_TEST(test_set_symmetric_difference) {
     for (int i = 0; i < 75; ++i) {
         char key_a[5] = {0};
         char key_b[5] = {0};
-        sprintf(key_a, "%d", i);
-        sprintf(key_b, "%d", i + 150);
+        snprintf(key_a, sizeof(key_a), "%d", i);
+        snprintf(key_b, sizeof(key_b), "%d", i + 150);
         v += (set_contains(&s, key_a, strlen(key_a)) == SET_TRUE ? 0 : 1);
         v += (set_contains(&s, key_b, strlen(key_b)) == SET_TRUE ? 0 : 1);
     }
@@ -426,7 +450,7 @@ MU_TEST(test_set_symmetric_difference_same) {
 
     for (int i = 0; i < 150; ++i) {
         char key[5] = {0};
-        sprintf(key, "%d", i);
+        snprintf(key, sizeof(key), "%d", i);
         set_add(&a, key, strlen(key));
         set_add(&b, key, strlen(key));
     }
@@ -436,6 +460,116 @@ MU_TEST(test_set_symmetric_difference_same) {
 
     set_destroy(&a);
     set_destroy(&b);
+}
+
+/*******************************************************************************
+*   Regression tests
+*******************************************************************************/
+MU_TEST(test_remove_wrapped_probe_run) {
+    /* removing an element used to strand the elements of its probe run that
+       had wrapped around to the start of the table */
+    SimpleSet t;
+    set_init_alt(&t, 8, hash_seven);
+    set_add_str(&t, "a");   /* slot 7 */
+    set_add_str(&t, "b");   /* wraps to slot 0 */
+    set_add_str(&t, "c");   /* would be slot 1 (the set may have grown) */
+    mu_assert_int_eq(SET_TRUE, set_remove_str(&t, "a"));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&t, "b"));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&t, "c"));
+    mu_assert_int_eq(SET_ALREADY_PRESENT, set_add_str(&t, "b"));
+    mu_assert_int_eq(2, set_length(&t));
+    set_destroy(&t);
+}
+
+MU_TEST(test_init_zero_size) {
+    /* 0 slots used to divide by zero on the first operation */
+    SimpleSet t;
+    mu_assert_int_eq(SET_TRUE, set_init_alt(&t, 0, NULL));
+    mu_assert_int_eq(SET_TRUE, set_add_str(&t, "x"));
+    mu_assert_int_eq(SET_TRUE, set_add_str(&t, "y"));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&t, "x"));
+    mu_assert_int_eq(2, set_length(&t));
+    set_destroy(&t);
+}
+
+MU_TEST(test_operations_across_hash_functions) {
+    /* set operations used to reuse the source set's stored hash in a set
+       using a different hash function, so the results couldn't be found */
+    SimpleSet a, b, res;
+    set_init(&a);
+    set_init_alt(&b, 64, hash_other);
+    set_add_str(&a, "apple");
+    set_add_str(&a, "both");
+    set_add_str(&b, "pear");
+    set_add_str(&b, "both");
+
+    set_init_alt(&res, 64, hash_other);
+    set_union(&res, &a, &b);
+    mu_assert_int_eq(3, set_length(&res));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&res, "apple"));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&res, "pear"));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&res, "both"));
+    set_destroy(&res);
+
+    set_init(&res);
+    set_intersection(&res, &a, &b);
+    mu_assert_int_eq(1, set_length(&res));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&res, "both"));
+    set_destroy(&res);
+
+    set_init_alt(&res, 64, hash_other);
+    set_difference(&res, &a, &b);
+    mu_assert_int_eq(1, set_length(&res));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&res, "apple"));
+    set_destroy(&res);
+
+    set_init(&res);
+    set_symmetric_difference(&res, &a, &b);
+    mu_assert_int_eq(2, set_length(&res));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&res, "apple"));
+    mu_assert_int_eq(SET_TRUE, set_contains_str(&res, "pear"));
+    set_destroy(&res);
+
+    set_remove_str(&a, "apple");
+    mu_assert_int_eq(SET_TRUE, set_is_subset(&a, &b));    /* {both} subset of {pear, both} */
+    mu_assert_int_eq(SET_FALSE, set_is_subset(&b, &a));
+    set_destroy(&a);
+    set_destroy(&b);
+}
+
+MU_TEST(test_random_add_remove_with_collisions) {
+    /* long, wrapping probe runs on a small table, checked against a model */
+    SimpleSet t;
+    set_init_alt(&t, 2, hash_poor);
+    char present[200] = {0};
+    unsigned int seed = 42, step;
+    int bad = 0, count = 0;
+    for (step = 0; step < 20000 && !bad; ++step) {
+        seed = seed * 1103515245u + 12345u;
+        int k = (int)((seed >> 8) % 200);
+        char key[16];
+        snprintf(key, sizeof(key), "key%d", k);
+        if ((seed >> 20) & 1) {
+            int res = set_add_str(&t, key);
+            bad |= res != (present[k] ? SET_ALREADY_PRESENT : SET_TRUE);
+            count += !present[k];
+            present[k] = 1;
+        } else {
+            int res = set_remove_str(&t, key);
+            bad |= res != (present[k] ? SET_TRUE : SET_FALSE);
+            count -= present[k];
+            present[k] = 0;
+        }
+        bad |= set_length(&t) != (uint64_t)count;
+    }
+    int i;
+    for (i = 0; i < 200 && !bad; ++i) {
+        char key[16];
+        snprintf(key, sizeof(key), "key%d", i);
+        bad |= set_contains_str(&t, key) != (present[i] ? SET_TRUE : SET_FALSE);
+    }
+    set_destroy(&t);
+    mu_assert(bad == 0, "set disagreed with the model");
 }
 
 /*******************************************************************************
@@ -482,10 +616,16 @@ MU_TEST_SUITE(test_suite) {
     MU_RUN_TEST(test_set_symmetric_difference);
     MU_RUN_TEST(test_set_symmetric_difference_into_used);
     MU_RUN_TEST(test_set_symmetric_difference_same);
+
+    /* regressions */
+    MU_RUN_TEST(test_remove_wrapped_probe_run);
+    MU_RUN_TEST(test_init_zero_size);
+    MU_RUN_TEST(test_operations_across_hash_functions);
+    MU_RUN_TEST(test_random_add_remove_with_collisions);
 }
 
 
-int main() {
+int main(void) {
     MU_RUN_SUITE(test_suite);
     MU_REPORT();
     printf("Number failed tests: %d\n", minunit_fail);
