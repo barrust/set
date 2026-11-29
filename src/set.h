@@ -19,6 +19,7 @@ extern "C" {
 #endif
 
 #include <inttypes.h>       /* uint64_t */
+#include <stddef.h>         /* size_t */
 
 
 /* https://gcc.gnu.org/onlinedocs/gcc/Alternate-Keywords.html#Alternate-Keywords */
@@ -50,7 +51,7 @@ typedef struct  {
 
 
 /*  Initialize the set either with default parameters (hash function and space)
-    or optionally set the set with specifed values
+    or optionally set the set with specifed values (num_els of 0 is treated as 1)
 
     Returns:
         SET_MALLOC_ERROR: If an error occured setting up the memory
@@ -133,6 +134,11 @@ uint64_t set_length(const SimpleSet *set);
 
     The union of a set A with a B is the set of elements that are in either
     set A or B. The union is denoted as A ∪ B
+
+    Returns (also for intersection, difference and symmetric difference):
+        SET_TRUE on success
+        SET_OCCUPIED_ERROR if res is not empty
+        SET_MALLOC_ERROR if memory can't be allocated (res is then incomplete)
 */
 int set_union(SimpleSet *res, const SimpleSet *s1, const SimpleSet *s2);
 
@@ -208,7 +214,8 @@ static __inline__ int set_is_superset_strict(const SimpleSet *test, const Simple
     return set_is_subset_strict(against, test);
 }
 
-/*  Return an array of the elements in the set; each element is a copy of the
+/*  Return an array of the elements in the set (NULL, with size 0, if memory
+    can't be allocated); each element is a copy of the
     key followed by a terminating '\0' (a key that itself contains '\0'
     bytes will look truncated when read as a string)
     NOTE: Up to the caller to free the memory */
