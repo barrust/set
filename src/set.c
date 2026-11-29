@@ -242,7 +242,7 @@ int set_cmp(const SimpleSet *left, const SimpleSet *right) {
     uint64_t i;
     for (i = 0; i < left->number_nodes; ++i) {
         if (left->nodes[i] != NULL) {
-            if (set_contains(right, left->nodes[i]->_key, left->nodes[i]->_len) != SET_TRUE) {
+            if (__set_contains(right, left->nodes[i]->_key, left->nodes[i]->_len, __hash_in(right, left, left->nodes[i])) != SET_TRUE) {
                 return SET_UNEQUAL;
             }
         }
@@ -272,16 +272,18 @@ static int __set_contains(const SimpleSet *set, const char *key, key_size_tt len
 
 static int __set_add(SimpleSet *set, const char *key, key_size_tt len, uint64_t hash) {
     uint64_t index;
-    if (__set_contains(set, key, len, hash) == SET_TRUE)
+    int res = __get_index(set, key, len, hash, &index);
+    if (res == SET_TRUE)
         return SET_ALREADY_PRESENT;
 
-    // Expand nodes if we are close to our desired fullness
+    // Expand nodes if we are close to our desired fullness; the open slot
+    // found above is only valid if the table didn't change
     if ((float)set->used_nodes / set->number_nodes > MAX_FULLNESS_RATIO) {
         if (__grow(set) != SET_TRUE)
             return SET_MALLOC_ERROR;
+        res = __get_index(set, key, len, hash, &index);
     }
     // add element in
-    int res = __get_index(set, key, len, hash, &index);
     if (res == SET_FALSE) { // this is the first open slot
         if (__assign_node(set, key, len, hash, index) != SET_TRUE)
             return SET_MALLOC_ERROR;
@@ -312,15 +314,14 @@ static int __get_index(const SimpleSet *set, const char *key, key_size_tt len, u
 }
 
 static int __assign_node(SimpleSet *set, const char *key, key_size_tt len, uint64_t hash, uint64_t index) {
-    simple_set_node* node = (simple_set_node*)malloc(sizeof(simple_set_node));
+    /* one allocation: the key is stored (NUL-terminated) right after the node,
+       halving allocations and keeping the key next to the node in memory */
+    simple_set_node* node = (simple_set_node*)malloc(sizeof(simple_set_node) + len + 1);
     if (node == NULL)
         return SET_MALLOC_ERROR;
-    node->_key = (char*)calloc(len + 1, sizeof(char));
-    if (node->_key == NULL) {
-        free(node);
-        return SET_MALLOC_ERROR;
-    }
+    node->_key = (char*)(node + 1);
     memcpy(node->_key, key, len);
+    node->_key[len] = '\0';
     node->_len = len;
     node->_hash = hash;
     set->nodes[index] = node;
@@ -328,8 +329,7 @@ static int __assign_node(SimpleSet *set, const char *key, key_size_tt len, uint6
 }
 
 static void __free_index(SimpleSet *set, uint64_t index) {
-    free(set->nodes[index]->_key);
-    free(set->nodes[index]);
+    free(set->nodes[index]);  /* the key is part of the same allocation */
     set->nodes[index] = NULL;
 }
 

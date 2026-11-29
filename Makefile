@@ -42,6 +42,12 @@ check-headers:
 	$(CC) $(COMPFLAGS) $(CCFLAGS) -Wno-unused-function -fsyntax-only -x c $(SRCDIR)/set.h
 	@ echo "header compiles on its own"
 
+# Build (with optimizations) and run the benchmarks in ./benchmarks
+BENCHFLAGS=-O2
+bench:
+	$(CC) $(BENCHFLAGS) $(COMPFLAGS) $(CCFLAGS) benchmarks/set_bench.c $(SRCDIR)/set.c -lm -o $(DISTDIR)/bench
+	./$(DISTDIR)/bench
+
 runtests:
 	@ if [ -f "./$(DISTDIR)/test" ]; then ./$(DISTDIR)/test; fi
 
@@ -51,7 +57,7 @@ clean:
 	if [ -f "./$(DISTDIR)/test" ]; then rm -rf ./$(DISTDIR)/*.gcno; fi
 	if [ -f "./$(DISTDIR)/test" ]; then rm -rf ./$(DISTDIR)/*.gcda; fi
 	if [ -f "./$(DISTDIR)/test" ]; then rm -r ./$(DISTDIR)/test; fi
-	rm -f ./$(DISTDIR)/alloc-set.o ./$(DISTDIR)/alloc_test
+	rm -f ./$(DISTDIR)/alloc-set.o ./$(DISTDIR)/alloc_test ./$(DISTDIR)/bench
 	rm -f ./*.gcno
 	rm -f ./*.gcda
 	rm -f ./*.gcov
