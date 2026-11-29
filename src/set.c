@@ -112,7 +112,7 @@ char** set_to_array(const SimpleSet *set, uint64_t *size) {
     for (i = 0; i < set->number_nodes; ++i) {
         if (set->nodes[i] != NULL) {
             len = set->nodes[i]->_len;
-            results[j] = (char*)calloc(len, sizeof(char));
+            results[j] = (char*)calloc(len + 1, sizeof(char));  /* +1: NUL-terminate */
             memcpy(results[j], set->nodes[i]->_key, len);
             ++j;
         }
