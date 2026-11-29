@@ -14,12 +14,14 @@ debug: all
 release: COMPFLAGS += -O3
 release: all
 
-sanitize: COMPFLAGS += -fsanitize=undefined
+# build the tests with AddressSanitizer + UndefinedBehaviorSanitizer; any
+# sanitizer report makes the test binary exit non-zero (use `make runtests`)
+sanitize: COMPFLAGS += -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined
 sanitize: test
 
 test: COMPFLAGS += --coverage
 test: set
-	$(CC) $(DISTDIR)/set.o $(TESTDIR)/testsuite.c $(CCFLAGS) $(COMPFLAGS) -lcrypto -o ./$(DISTDIR)/test -g
+	$(CC) $(DISTDIR)/set.o $(TESTDIR)/testsuite.c $(CCFLAGS) $(COMPFLAGS) -o ./$(DISTDIR)/test -g
 
 set:
 	$(CC) -c ./$(SRCDIR)/set.c -o ./$(DISTDIR)/set.o $(COMPFLAGS) $(CFLAGS)

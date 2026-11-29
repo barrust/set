@@ -8,7 +8,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest]
-        compiler: [gcc, g++, clang, gcc-12, gcc-13, gcc-14]
+        compiler: [gcc, g++, clang, gcc-13, gcc-14, gcc-15]
     steps:
     - uses: actions/checkout@v7
     - name: Compile Library
@@ -17,6 +17,21 @@ jobs:
       run: |
         ${{ matrix.compiler }} --version
         make test CC=${{ matrix.compiler }}
+    - name: Run Unittests
+      run: make runtests
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+    - uses: actions/checkout@v7
+    - name: Compile with ASan + UBSan
+      run: |
+        ${{ matrix.compiler }} --version
+        make sanitize CC=${{ matrix.compiler }}
     - name: Run Unittests
       run: make runtests
 
@@ -55,5 +70,5 @@ jobs:
     - name: Install cppcheck
       run: sudo apt install cppcheck
     - name: Code Quality (cppcheck)
-      run: cppcheck --error-exitcode=1 --inline-suppr --enable=warning,performance,information,style --suppress=missingIncludeSystem --check-level=exhaustive --template='{file}:{line},{severity},{id},{message}' ./src/
+      run: cppcheck --error-exitcode=1 --inline-suppr --enable=warning,performance,information,style --check-level=exhaustive --template='{file}:{line},{severity},{id},{message}' ./src/
 
