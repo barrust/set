@@ -66,34 +66,48 @@ int main(int argc, char** argv) {
 
 ## Thread safety
 
-Due to the the overhead of enforcing thread safety, it is up to the user to
-ensure that each thread has controlled access to the set. For **OpenMP** code,
-the following should suffice.
+The set does no locking of its own: the caller decides how threads share it.
+The rules are:
+
+* Functions that take a `const SimpleSet*` only read the set:
+  `set_contains`, `set_contains_str`, `set_length`, `set_to_array`,
+  `set_cmp`, the subset / superset checks, and the input sets of
+  `set_union`, `set_intersection`, `set_difference` and
+  `set_symmetric_difference`. Any number of threads can call these at the
+  same time, **as long as no thread is changing that set**.
+* Everything else changes the set (`set_add`, `set_remove`, `set_clear`,
+  `set_destroy`, and the result set of the set operations). Adding can grow
+  the table and removing moves elements, so while one thread is changing a
+  set no other thread may use it at all, even to read.
+* Different sets are independent: threads can change different sets at the
+  same time without any locking.
+
+For **OpenMP** code, guard the changes with a critical section (or a lock):
 
 ``` c
+#include <stdio.h>
 #include "set.h"
-#include <omp.h>
 
-int main(int argc, char** argv) {
+int main(void) {
     SimpleSet set;
     set_init(&set);
     int i;
-    #pragma omp parallel for private(i)
+    #pragma omp parallel for
     for (i = 0; i < 500000; i++) {
-        char key[KEY_LEN] = {0};
-        sprintf(key, "%d", i);
+        char key[32];
+        snprintf(key, sizeof(key), "%d", i);  /* expensive work: outside the lock */
         #pragma omp critical (set_lock)
-        {
-            set_add_str(&set, key);
-        }
+        set_add_str(&set, key);
     }
     set_destroy(&set);
+    return 0;
 }
 ```
 
-All but `set_contains` needs to be guarded against race conditions as the set
-will grow as needed. Set comparison functions (union, intersect, etc.) should
-be done on non-changing sets.
+Adding to a set is fast (tens of nanoseconds) and only one thread can change
+a set at a time, so extra threads don't make adding itself faster; they help
+when producing the keys is the expensive part. Keep that work outside the
+critical section, as above.
 
 ## Required Compile Flags:
    None

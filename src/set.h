@@ -32,6 +32,13 @@ extern "C" {
 #define SET_KEY_SIZE_TYPE size_t
 #endif
 
+/*  Thread safety: the set does no locking. Functions taking a
+    `const SimpleSet*` only read the set and may be called from several threads
+    at once, as long as no thread is changing that set. Every other function
+    changes the set (adding may grow the table, removing moves elements), so
+    while one runs on a set no other thread may use that set, even to read.
+    Different sets are independent. See README "Thread safety". */
+
 typedef SET_KEY_SIZE_TYPE key_size_tt;
 typedef uint64_t (*set_hash_function) (const char *key, key_size_tt len);
 
