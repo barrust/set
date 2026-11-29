@@ -143,6 +143,26 @@ MU_TEST(test_set_to_array) {
 /*******************************************************************************
 *   Test set compare
 *******************************************************************************/
+MU_TEST(test_set_to_array_terminated) {
+    /* the copies used to have no terminating '\0' (reading them as strings
+       overran the allocation) */
+    set_add_str(&s, "a");
+    set_add_str(&s, "hello world");
+    uint64_t size;
+    char** a = set_to_array(&s, &size);
+    mu_assert_int_eq(2, size);
+    uint64_t i;
+    int found_a = 0, found_hello = 0;
+    for (i = 0; i < size; ++i) {
+        found_a += strcmp(a[i], "a") == 0;
+        found_hello += strcmp(a[i], "hello world") == 0;
+        free(a[i]);
+    }
+    free(a);
+    mu_assert_int_eq(1, found_a);
+    mu_assert_int_eq(1, found_hello);
+}
+
 MU_TEST(test_set_cmp) {
     SimpleSet a, b;
     set_init(&a);
@@ -442,6 +462,7 @@ MU_TEST_SUITE(test_suite) {
 
     /* set to array */
     MU_RUN_TEST(test_set_to_array);
+    MU_RUN_TEST(test_set_to_array_terminated);
 
     /* set compare */
     MU_RUN_TEST(test_set_cmp);

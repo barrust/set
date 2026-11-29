@@ -208,7 +208,9 @@ static __inline__ int set_is_superset_strict(const SimpleSet *test, const Simple
     return set_is_subset_strict(against, test);
 }
 
-/*  Return an array of the elements in the set
+/*  Return an array of the elements in the set; each element is a copy of the
+    key followed by a terminating '\0' (a key that itself contains '\0'
+    bytes will look truncated when read as a string)
     NOTE: Up to the caller to free the memory */
 char** set_to_array(const SimpleSet *set, uint64_t *size);
 
