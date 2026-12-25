@@ -20,6 +20,17 @@
  * OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
  * WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
+/*******************************************************************************
+***
+***  Version: 1.0.0
+***  Purpose: Minimal unit testing for C; started from upstream minunit and
+***           changed since (more asserts, C++ and Windows support, larger
+***           failure messages)
+***
+***  Original URL: https://github.com/siu/minunit
+***  New URL: https://github.com/barrust/c-utils
+***
+*******************************************************************************/
 #ifndef MINUNIT_MINUNIT_H
 #define MINUNIT_MINUNIT_H
 
@@ -28,7 +39,7 @@
 #endif
 
 #if defined(_WIN32)
-#include <Windows.h>
+#include <windows.h>
 #if defined(_MSC_VER) && _MSC_VER < 1900
   #define snprintf _snprintf
   #define __func__ __FUNCTION__
@@ -66,7 +77,7 @@
 #include <math.h>
 
 /*  Maximum length of last message */
-#define MINUNIT_MESSAGE_LEN 1024
+#define MINUNIT_MESSAGE_LEN 4096
 /*  Accuracy with which floats are compared */
 #define MINUNIT_EPSILON 1E-12
 
@@ -239,7 +250,7 @@ static void (*minunit_teardown)(void) = NULL;
 	minunit_tmp_m = (expected_upper);\
 	minunit_tmp_r = (result);\
 	if (result < minunit_tmp_e || result > minunit_tmp_m) {\
-		snprintf(minunit_last_message, MINUNIT_MESSAGE_LEN, "%s failed:\n\t%s:%d: %d was not between (inclusive) %d and %d", __func__, __FILE__, __LINE__,  minunit_tmp_e, minunit_tmp_r, minunit_tmp_m);\
+		snprintf(minunit_last_message, MINUNIT_MESSAGE_LEN, "%s failed:\n\t%s:%d: %d was not between (inclusive) %d and %d", __func__, __FILE__, __LINE__, minunit_tmp_r, minunit_tmp_e,  minunit_tmp_m);\
 		minunit_status = 1;\
 		return;\
 	} else {\
@@ -329,7 +340,7 @@ static void (*minunit_teardown)(void) = NULL;
 	minunit_tmp_m = (expected_upper);\
 	minunit_tmp_r = (result);\
 	if (result < minunit_tmp_e || result > minunit_tmp_m) {\
-		snprintf(minunit_last_message, MINUNIT_MESSAGE_LEN, "%s failed:\n\t%s:%d: %f was not between (inclusive) %f and %f", __func__, __FILE__, __LINE__,  minunit_tmp_e, minunit_tmp_r, minunit_tmp_m);\
+		snprintf(minunit_last_message, MINUNIT_MESSAGE_LEN, "%s failed:\n\t%s:%d: %f was not between (inclusive) %f and %f", __func__, __FILE__, __LINE__, minunit_tmp_r, minunit_tmp_e,  minunit_tmp_m);\
 		minunit_status = 1;\
 		return;\
 	} else {\
