@@ -2,8 +2,8 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![GitHub release](https://img.shields.io/github/v/release/barrust/set.svg)](https://github.com/barrust/set/releases)
-[![C/C++ CI](https://github.com/barrust/set/workflows/C/C++%20CI/badge.svg?branch=master)](https://github.com/barrust/set/actions)
-[![codecov](https://codecov.io/gh/barrust/set/branch/master/graph/badge.svg)](https://codecov.io/gh/barrust/set)
+[![C/C++ CI](https://github.com/barrust/set/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/barrust/set/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/barrust/set/branch/main/graph/badge.svg)](https://codecov.io/gh/barrust/set)
 
 A simple set implementation in **C**
 
